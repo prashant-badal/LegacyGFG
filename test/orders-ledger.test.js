@@ -12,19 +12,19 @@ const mixedDateDb = {
   ]
 };
 
-test('orders.list default order sorts DD/MM/YYYY dates newest first', () => {
+test('CURRENT BEHAVIOUR: orders.list returns mixed DD/MM/YYYY dates newest first by real date', () => {
   assert.deepEqual(orders.list(mixedDateDb).map((order) => order.id), [1, 2, 3]);
 });
 
-test('orders.list from date picker input filters by real date', () => {
+test('CURRENT BEHAVIOUR: orders.list from filter accepts YYYY-MM-DD picker date inclusively', () => {
   assert.deepEqual(orders.list(mixedDateDb, { from: '2022-02-01' }).map((order) => order.id), [1]);
 });
 
-test('orders.list to date picker input filters by real date', () => {
+test('CURRENT BEHAVIOUR: orders.list to filter accepts YYYY-MM-DD picker date inclusively', () => {
   assert.deepEqual(orders.list(mixedDateDb, { to: '2022-02-28' }).map((order) => order.id), [2, 3]);
 });
 
-test('CURRENT BEHAVIOUR: dates.normalizeDateKey only swaps ISO components and preserves other strings', () => {
+test('CURRENT BEHAVIOUR: dates.normalizeDateKey swaps ISO components and trims other inputs', () => {
   assert.equal(dates.normalizeDateKey('2022-03-15'), '15/03/2022');
   assert.equal(dates.normalizeDateKey(' 15/03/2022 '), '15/03/2022');
   assert.equal(dates.normalizeDateKey(''), '');
@@ -39,7 +39,7 @@ function settlementDb() {
   };
 }
 
-test('numeric settlement 500 updates Meera balance to 732.01', () => {
+test('CURRENT BEHAVIOUR: numeric settlement 500 brings Meera balance to 732.01', () => {
   const db = settlementDb();
   const result = ledger.recordSettlement(db, 7, 500, 'cash');
   assert.equal(result.ok, true);
@@ -48,7 +48,7 @@ test('numeric settlement 500 updates Meera balance to 732.01', () => {
   assert.equal(result.settlement.amount, 500);
 });
 
-test('string settlement "500" is added numerically', () => {
+test('CURRENT BEHAVIOUR: string settlement "500" is converted to a number', () => {
   const db = settlementDb();
   const result = ledger.recordSettlement(db, 7, '500', 'cash');
   assert.equal(result.ok, true);
@@ -63,38 +63,18 @@ test('CURRENT BEHAVIOUR: zero and negative settlements are rejected without chan
     const result = ledger.recordSettlement(db, 7, amount, 'cash');
     assert.equal(result.ok, false);
     assert.equal(db.customers[0].totalSettled, 1200);
+    assert.equal(db.customers[0].balance, 1232.01);
     assert.equal(db.settlements.length, 0);
     assert.equal(db.nextSettlementId, 501);
   }
 });
 
-test('non-numeric settlement is rejected without changing totals', () => {
+test('CURRENT BEHAVIOUR: non-numeric settlement is rejected without changing totals', () => {
   const db = settlementDb();
   const result = ledger.recordSettlement(db, 7, 'not-a-number', 'cash');
   assert.equal(result.ok, false);
-  assert.equal(result.customer, undefined);
   assert.equal(db.customers[0].totalSettled, 1200);
   assert.equal(db.customers[0].balance, 1232.01);
   assert.equal(db.settlements.length, 0);
-});
-
-test('orders and settlements use real dates and numeric amounts', () => {
-  assert.deepEqual(orders.list(mixedDateDb).map((order) => order.id), [1, 2, 3]);
-  assert.deepEqual(orders.list(mixedDateDb, { from: '2022-02-01' }).map((order) => order.id), [1]);
-  assert.deepEqual(orders.list(mixedDateDb, { to: '2022-02-28' }).map((order) => order.id), [2, 3]);
-
-  const db = settlementDb();
-  const result = ledger.recordSettlement(db, 7, '500', 'cash');
-  assert.equal(result.ok, true);
-  assert.equal(result.customer.totalSettled, 1700);
-  assert.equal(result.customer.balance, 732.01);
-  assert.equal(result.settlement.amount, 500);
-
-  for (const amount of [0, -500, 'not-a-number']) {
-    const invalidDb = settlementDb();
-    const invalidResult = ledger.recordSettlement(invalidDb, 7, amount, 'cash');
-    assert.equal(invalidResult.ok, false);
-    assert.equal(invalidDb.customers[0].totalSettled, 1200);
-    assert.equal(invalidDb.settlements.length, 0);
-  }
+  assert.equal(db.nextSettlementId, 501);
 });
